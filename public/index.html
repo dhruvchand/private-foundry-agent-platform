@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en<meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Developer Portal - Pipeline Management</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar for Task Management -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-tasks"></i> Tasks</h2>
+                <div class="header-buttons">
+                    <button id="addTaskBtn" class="add-task-btn">
+                        <i class="fas fa-plus"></i> New Task
+                    </button>
+                    <button id="importIssuesBtn" class="import-issues-btn" title="Import GitHub Issues">
+                        <i class="fab fa-github"></i> Import
+                    </button>
+                    <button id="deleteAllTasksBtn" class="delete-all-btn" title="Delete All Tasks">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- AI Resources Section -->
+            <div class="ai-resources-section">
+                <div class="section-header">
+                    <h3><i class="fas fa-brain"></i> AI Resources</h3>
+                    <div class="section-actions">
+                        <button id="refreshResourcesBtn" class="refresh-btn" title="Refresh Resources">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                </div>
+
+                
+
+            </div>
+            
+            <div class="task-list" id="taskList">
+                <!-- Tasks will be dynamically added here -->
+            </div>
+        </div>
+
+        <!-- Main Content Area -->
+        <div class="main-content">
+            <header class="main-header">
+                <h1><i class="fas fa-rocket"></i> Developer Portal</h1>
+                <p>AI-Powered Development Pipeline</p>
+            </header>
+
+            <!-- Pipeline View -->
+            <div class="pipeline-container" id="pipelineContainer">
+                <div class="welcome-state" id="welcomeState">
+                    <div class="welcome-content">
+                        <i class="fas fa-project-diagram welcome-icon"></i>
+                        <h3>Welcome to Your Development Pipeline</h3>
+                        <p>Create a new task to start building with AI-powered code generation</p>
+                        <button class="cta-button" onclick="showNewTaskModal()">
+                            <i class="fas fa-plus"></i> Create Your First Task
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pipeline-view" id="pipelineView" style="display: none;">
+                    <div class="pipeline-header">
+                        <h2 id="pipelineTitle">Task Pipeline</h2>
+                        <div class="pipeline-actions">
+                            <button id="editTaskBtn" class="btn-icon" title="Edit Task">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button id="deleteTaskBtn" class="btn-icon" title="Delete Task">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="pipeline-steps">
+                        <!-- Step 1: Prompt Input -->
+                        <div class="pipeline-step" data-step="1">
+                            <div class="step-header">
+                                <div class="step-number">1</div>
+                                <div class="step-info">
+                                    <h3>Prompt Input</h3>
+                                    <p>Define what you want to build</p>
+                                </div>
+                                <div class="step-status" id="step1Status">
+                                    <i class="fas fa-circle"></i>
+                                </div>
+                            </div>
+                            <div class="step-content" id="step1Content">
+                                <div class="prompt-form">
+                                    <input type="text" id="branchName" placeholder="Enter branch name (e.g., add-snake-game, fix-login-bug)" />
+                                    <div class="form-row">
+                                        <button id="executeStep1" class="execute-btn">
+                                            <i class="fas fa-play"></i> Generate Code
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Step 2: Code Generation -->
+                        <div class="pipeline-step" data-step="2">
+                            <div class="step-header">
+                                <div class="step-number">2</div>
+                                <div class="step-info">
+                                    <h3>Code Generation</h3>
+                                    <p>AI generates your code</p>
+                                </div>
+                                <div class="step-status" id="step2Status">
+                                    <i class="fas fa-circle"></i>
+                                </div>
+                            </div>
+                            <div class="step-content" id="step2Content">
+                                <div class="generation-progress" id="generationProgress" style="display: none;">
+                                    <div class="progress-bar">
+                                        <div class="progress-fill"></div>
+                                    </div>
+                                    <p>Generating code with AI...</p>
+                                </div>
+                                <div class="generation-results" id="generationResults" style="display: none;">
+                                    <div class="results-summary">
+                                        <h4>Generated Files:</h4>
+                                        <ul id="filesList"></ul>
+                                    </div>
+                                    <div class="branch-info">
+                                        <p><strong>Branch:</strong> <span id="branchName"></span></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Step 3: Action Selection -->
+                        <div class="pipeline-step" data-step="3">
+                            <div class="step-header">
+                                <div class="step-number">3</div>
+                                <div class="step-info">
+                                    <h3>Next Action</h3>
+                                    <p>Choose how to proceed</p>
+                                </div>
+                                <div class="step-status" id="step3Status">
+                                    <i class="fas fa-circle"></i>
+                                </div>
+                            </div>
+                            <div class="step-content" id="step3Content">
+                                <div class="action-choices" id="actionChoices" style="display: none;">
+                                    <div class="action-option" data-action="codespace">
+                                        <div class="action-icon">
+                                            <i class="fas fa-laptop-code"></i>
+                                        </div>
+                                        <div class="action-info">
+                                            <h4>Open in Codespace</h4>
+                                            <p>Start developing immediately in a cloud environment</p>
+                                        </div>
+                                        <button class="action-btn" id="openCodespaceBtn">
+                                            <i class="fas fa-external-link-alt"></i> Open
+                                        </button>
+                                    </div>
+                                    
+                                    <div class="action-option" data-action="pr">
+                                        <div class="action-icon">
+                                            <i class="fas fa-code-branch"></i>
+                                        </div>
+                                        <div class="action-info">
+                                            <h4>Create Pull Request</h4>
+                                            <p>Review and merge the generated code</p>
+                                        </div>
+                                        <button class="action-btn" id="createPRBtn">
+                                            <i class="fas fa-plus"></i> Create PR
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Task Modal -->
+    <div class="modal-overlay" id="taskModal" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="modalTitle">Create New Task</h3>
+                <button class="modal-close" onclick="closeTaskModal()">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="taskForm">
+                    <div class="form-group">
+                        <label for="taskNameInput">Task Name</label>
+                        <input type="text" id="taskNameInput" placeholder="e.g., user-authentication" required>
+                        <small>Use kebab-case (lowercase with hyphens)</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="taskDescInput">Description</label>
+                        <textarea id="taskDescInput" placeholder="What does this task accomplish?" rows="3"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="taskPromptInput">AI Agent Prompt</label>
+                        <textarea id="taskPromptInput" placeholder="Detailed instructions for the AI agent to generate code/content..." rows="4"></textarea>
+                        <small>This will be sent to your Azure AI agent. If empty, task name will be used.</small>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeTaskModal()">Cancel</button>
+                <button type="submit" form="taskForm" class="btn btn-primary">Create Task</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
