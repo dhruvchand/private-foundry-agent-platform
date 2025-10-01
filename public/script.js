@@ -404,12 +404,59 @@ class TaskManager {
         if (codespaceBtn && result.codespaceUrl) {
             codespaceBtn.dataset.url = result.codespaceUrl;
             codespaceBtn.disabled = false;
+            codespaceBtn.textContent = '🚀 Open in Codespace';
             console.log('🔗 Codespace URL set:', result.codespaceUrl);
         }
         
-        if (prBtn && result.branchName) {
+        // Handle different workflow scenarios
+        const actionDiv = document.getElementById('actionChoices');
+        let messageDiv = actionDiv.querySelector('.workflow-message');
+        if (!messageDiv) {
+            messageDiv = document.createElement('div');
+            messageDiv.className = 'workflow-message';
+            messageDiv.style.cssText = 'margin: 1rem 0; padding: 1rem; border-radius: 4px;';
+            actionDiv.appendChild(messageDiv);
+        }
+        
+        if (result.pushed) {
+            // Successfully pushed to remote - show PR option
+            messageDiv.style.cssText += 'background: #e8f5e8; color: #2d5a2d;';
+            messageDiv.innerHTML = `
+                <p><strong>🚀 Code pushed to remote repository!</strong></p>
+                <p>Your code has been generated, committed, and pushed to the <strong>${result.branchName}</strong> branch.</p>
+            `;
+            if (prBtn && result.branchName) {
+                prBtn.dataset.branchName = result.branchName;
+                prBtn.disabled = false;
+                prBtn.style.display = 'inline-block';
+                console.log('🌿 Branch name set:', result.branchName);
+            }
+        } else if (result.pushError) {
+            // Push failed - show local-only message with error
+            messageDiv.style.cssText += 'background: #fff3cd; color: #856404;';
+            messageDiv.innerHTML = `
+                <p><strong>⚠️ Push failed, but code is ready!</strong></p>
+                <p>Your code has been generated and committed locally in the Codespace.</p>
+                <p><small>Push error: ${result.pushError}</small></p>
+                <p>You can push manually from the Codespace terminal if needed.</p>
+            `;
+            if (prBtn) {
+                prBtn.style.display = 'none';
+            }
+        } else if (result.localOnly) {
+            // Local-only workflow
+            messageDiv.style.cssText += 'background: #e8f5e8; color: #2d5a2d;';
+            messageDiv.innerHTML = `
+                <p><strong>✅ Code ready in Codespace!</strong></p>
+                <p>Your code has been generated and committed locally. Click "Open in Codespace" to view and edit the results.</p>
+            `;
+            if (prBtn) {
+                prBtn.style.display = 'none';
+            }
+        } else if (prBtn && result.branchName) {
             prBtn.dataset.branchName = result.branchName;
             prBtn.disabled = false;
+            prBtn.style.display = 'inline-block';
             console.log('🌿 Branch name set:', result.branchName);
         }
     }
