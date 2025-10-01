@@ -249,9 +249,18 @@ class GitHubCliService {
                     console.log('✅ Successfully pushed changes to remote repository!');
                     
                     // Restore original remote URL (remove token)
-                    const restoreRemoteCommand = `gh cs ssh -c ${codespaceName} -- "cd ${workspaceDir} && git remote set-url origin '${remoteUrl.trim()}'"`;
+                    const restoreRemoteCommand = `gh cs ssh -c ${codespaceName} -- "cd '${workspaceDir}' && git remote set-url origin '${remoteUrl}'"`;
                     await execAsync(restoreRemoteCommand, { timeout: 15000 });
                     console.log('🔄 Restored original remote URL');
+                    
+                    // Get the changed files from the last commit for compliance review
+                    console.log('📄 Getting changed files from last commit...');
+                    const changedFilesCommand = `gh cs ssh -c ${codespaceName} -- "cd '${workspaceDir}' && git diff --name-only HEAD~1 HEAD"`;
+                    const { stdout: changedFilesList } = await execAsync(changedFilesCommand, { timeout: 15000 });
+                    
+                    // Get the actual file contents of changed files
+                    const changedFilesContent = await this.getChangedFilesContent(codespaceName, workspaceDir, changedFilesList.trim());
+                    console.log(`📋 Retrieved content for ${changedFilesContent.split('=====').length - 1} changed files`);
                     
                     return {
                         success: true,
@@ -260,12 +269,24 @@ class GitHubCliService {
                         branchName: branchName,
                         commitMessage: commitMessage,
                         pushed: true,
-                        localOnly: false
+                        localOnly: false,
+                        changedFiles: changedFilesContent
                     };
                     
                 } catch (pushError) {
                     console.warn('⚠️ Failed to push to remote:', pushError.message);
                     console.log('💡 Code is committed locally in Codespace - you can push manually if needed');
+                    
+                    // Still get changed files for compliance review even if push failed
+                    let changedFilesContent = 'No changed files available due to push failure.';
+                    try {
+                        console.log('📄 Getting changed files from last commit (local)...');
+                        const changedFilesCommand = `gh cs ssh -c ${codespaceName} -- "cd '${workspaceDir}' && git diff --name-only HEAD~1 HEAD"`;
+                        const { stdout: changedFilesList } = await execAsync(changedFilesCommand, { timeout: 15000 });
+                        changedFilesContent = await this.getChangedFilesContent(codespaceName, workspaceDir, changedFilesList.trim());
+                    } catch (error) {
+                        console.warn('⚠️ Could not get changed files:', error.message);
+                    }
                     
                     return {
                         success: true,
@@ -275,7 +296,8 @@ class GitHubCliService {
                         commitMessage: commitMessage,
                         pushed: false,
                         localOnly: true,
-                        pushError: pushError.message
+                        pushError: pushError.message,
+                        changedFiles: changedFilesContent
                     };
                 }
             } else {
@@ -291,7 +313,8 @@ class GitHubCliService {
                 branchName: branchName,
                 commitMessage: commitMessage,
                 pushed: false,
-                localOnly: true // No files to push
+                localOnly: true, // No files to push
+                changedFiles: 'No files were modified by Copilot. Check the Copilot output above for suggestions and guidance.'
             };
             
         } catch (error) {
@@ -328,6 +351,42 @@ class GitHubCliService {
     }
 
     /**
+     * Get content of changed files for compliance review
+     */
+    async getChangedFilesContent(codespaceName, workspaceDir, changedFilesList) {
+        try {
+            if (!changedFilesList) {
+                return 'No files were changed in the last commit.';
+            }
+
+            const files = changedFilesList.split('\n').filter(f => f.trim());
+            let allContent = '';
+
+            for (const file of files) {
+                try {
+                    console.log(`📖 Reading file: ${file}`);
+                    const catCommand = `gh cs ssh -c ${codespaceName} -- "cd '${workspaceDir}' && cat '${file}'"`;
+                    const { stdout: fileContent } = await execAsync(catCommand, { timeout: 30000 });
+                    
+                    allContent += `\n===== FILE: ${file} =====\n`;
+                    allContent += fileContent;
+                    allContent += `\n===== END OF ${file} =====\n`;
+                } catch (error) {
+                    console.warn(`⚠️ Could not read file ${file}:`, error.message);
+                    allContent += `\n===== FILE: ${file} =====\n`;
+                    allContent += `[Error reading file: ${error.message}]`;
+                    allContent += `\n===== END OF ${file} =====\n`;
+                }
+            }
+
+            return allContent || 'No readable files found in the changes.';
+        } catch (error) {
+            console.error('❌ Failed to get changed files content:', error.message);
+            return `Error retrieving changed files: ${error.message}`;
+        }
+    }
+
+    /**
      * Complete workflow: Create Codespace, run Copilot, return results
      */
     async generateWithCopilot(branchName, prompt) {
@@ -351,6 +410,10 @@ class GitHubCliService {
                 prompt: prompt,
                 branchName: branchName,
                 commitMessage: copilotResult.commitMessage,
+                pushed: copilotResult.pushed,
+                localOnly: copilotResult.localOnly,
+                pushError: copilotResult.pushError,
+                changedFiles: copilotResult.changedFiles, // Forward the changed files for compliance review
                 codespace: {
                     name: codespaceName,
                     url: this.getCodespaceUrl(codespaceName)

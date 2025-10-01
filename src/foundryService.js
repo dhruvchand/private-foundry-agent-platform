@@ -310,6 +310,105 @@ ${new Date().toISOString()}
     }
 
     /**
+     * Get compliance review from Azure Foundry Agent
+     */
+    async getComplianceReview(changedFiles) {
+        try {
+            console.log('🔍 Requesting compliance review from Azure Foundry Agent...');
+            
+            const compliancePrompt = `You are a senior software architect and compliance expert. Review the following code changes and provide compliance suggestions.
+
+CHANGED FILES:
+${changedFiles}
+
+Please analyze the code for:
+1. Security vulnerabilities
+2. Performance issues
+3. Code quality and best practices
+4. Documentation completeness
+5. Error handling
+6. Testing considerations
+
+Respond in JSON format with this structure:
+{
+  "overallScore": "number between 1-10",
+  "summary": "brief overall assessment",
+  "suggestions": [
+    {
+      "category": "Security|Performance|Quality|Documentation|Testing|Other",
+      "severity": "High|Medium|Low",
+      "title": "Short title",
+      "description": "Detailed description",
+      "recommendation": "Specific action to take",
+      "fileName": "affected file name if applicable"
+    }
+  ]
+}
+
+Be constructive and specific in your recommendations.`;
+
+            const requestBody = {
+                messages: [
+                    {
+                        role: 'system',
+                        content: 'You are asst_UKIkUlSg1u5C3wmVSAuzK1Qd, a senior software architect and compliance expert. Always respond in valid JSON format as requested.'
+                    },
+                    {
+                        role: 'user',
+                        content: compliancePrompt
+                    }
+                ],
+                max_tokens: 3000,
+                temperature: 0.2, // Lower temperature for more consistent JSON output
+                top_p: 1.0,
+                frequency_penalty: 0,
+                presence_penalty: 0
+            };
+
+            console.log('Making compliance review request to:', this.apiUrl);
+            
+            const response = await this.client.post(this.apiUrl, requestBody);
+            
+            if (response.data && response.data.choices && response.data.choices[0]) {
+                const content = response.data.choices[0].message.content.trim();
+                console.log('📋 Raw compliance response:', content);
+                
+                try {
+                    // Try to parse as JSON
+                    const jsonMatch = content.match(/\{[\s\S]*\}/);
+                    if (jsonMatch) {
+                        const complianceData = JSON.parse(jsonMatch[0]);
+                        console.log('✅ Successfully parsed compliance review');
+                        return {
+                            success: true,
+                            review: complianceData,
+                            rawResponse: content
+                        };
+                    } else {
+                        throw new Error('No JSON found in response');
+                    }
+                } catch (parseError) {
+                    console.warn('⚠️ Failed to parse JSON response:', parseError.message);
+                    return {
+                        success: false,
+                        error: 'Failed to parse compliance review response',
+                        rawResponse: content
+                    };
+                }
+            } else {
+                throw new Error('Invalid response format from Azure Foundry');
+            }
+            
+        } catch (error) {
+            console.error('❌ Compliance review failed:', error.message);
+            return {
+                success: false,
+                error: error.response?.data?.error?.message || error.message
+            };
+        }
+    }
+
+    /**
      * Test connection to Foundry API
      */
     async testConnection() {

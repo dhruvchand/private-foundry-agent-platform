@@ -22,15 +22,26 @@ class AzureAgentService {
         // Initialize Azure AI Projects client if available and foundryEndpoint is provided
         if (AIProjectClient && DefaultAzureCredential && foundryEndpoint) {
             try {
+                console.log(`🔧 Initializing Azure AI Projects SDK...`);
+                console.log(`   Foundry endpoint: ${foundryEndpoint}`);
+                console.log(`   Agent ID: ${agentId}`);
+                console.log(`   Using DefaultAzureCredential for authentication`);
+                
                 this.projectClient = new AIProjectClient(foundryEndpoint, new DefaultAzureCredential());
-                console.log(`🏭 Azure AI Projects SDK initialized for: ${foundryEndpoint}`);
+                console.log(`🏭 Azure AI Projects SDK initialized successfully`);
                 this.useSDK = true;
             } catch (error) {
                 console.log(`⚠️ Failed to initialize Azure AI Projects SDK: ${error.message}`);
+                console.log(`   This might be due to Azure authentication issues`);
+                console.log(`   Make sure you're logged in with: az login`);
                 this.projectClient = null;
                 this.useSDK = false;
             }
         } else {
+            console.log(`🚫 Azure AI Projects SDK not available:`);
+            console.log(`   AIProjectClient: ${!!AIProjectClient}`);
+            console.log(`   DefaultAzureCredential: ${!!DefaultAzureCredential}`);
+            console.log(`   foundryEndpoint: ${foundryEndpoint}`);
             this.projectClient = null;
             this.useSDK = false;
         }
@@ -420,21 +431,30 @@ class AzureAgentService {
             // Try Azure AI Projects SDK first if available
             if (this.useSDK && this.projectClient) {
                 console.log(`🧪 Testing with Azure AI Projects SDK...`);
+                console.log(`   Agent ID: ${this.agentId}`);
+                console.log(`   Foundry endpoint: ${this.foundryEndpoint}`);
                 
-                const agent = await this.projectClient.agents.getAgent(this.agentId);
-                console.log(`✅ Agent found via SDK: ${agent.name}`);
-                
-                // Quick test - just getting the agent is sufficient for connection test
-                return {
-                    success: true,
-                    response: `Connected to agent: ${agent.name}`,
-                    method: 'SDK',
-                    agentInfo: {
-                        name: agent.name,
-                        model: agent.model,
-                        description: agent.description
-                    }
-                };
+                try {
+                    const agent = await this.projectClient.agents.getAgent(this.agentId);
+                    console.log(`✅ Agent found via SDK: ${agent.name}`);
+                    
+                    // Quick test - just getting the agent is sufficient for connection test
+                    return {
+                        success: true,
+                        response: `Connected to agent: ${agent.name}`,
+                        method: 'SDK',
+                        agentInfo: {
+                            name: agent.name,
+                            model: agent.model,
+                            description: agent.description
+                        }
+                    };
+                } catch (sdkError) {
+                    console.error(`❌ SDK test failed: ${sdkError.message}`);
+                    console.log(`   This might be an authentication issue`);
+                    console.log(`   Make sure you're logged in with: az login`);
+                    throw new Error(`Azure AI Projects SDK failed: ${sdkError.message}. Please ensure you're authenticated with 'az login'.`);
+                }
             }
             
             // Fallback to API test
@@ -508,6 +528,85 @@ class AzureAgentService {
         } catch (error) {
             console.error('❌ Error fetching agent info:', error.message);
             throw new Error(`Failed to get agent information: ${error.message}`);
+        }
+    }
+
+    /**
+     * Get compliance review from Azure Agent
+     */
+    async getComplianceReview(changedFiles) {
+        try {
+            console.log('🔍 Requesting compliance review from Azure Agent...');
+            
+            const compliancePrompt = `You are a senior software architect and compliance expert. Review the following code changes and provide compliance suggestions.
+
+CHANGED FILES:
+${changedFiles}
+
+Please analyze the code for:
+1. Security vulnerabilities
+2. Performance issues
+3. Code quality and best practices
+4. Documentation completeness
+5. Error handling
+6. Testing considerations
+
+Respond in JSON format with this structure:
+{
+  "overallScore": "number between 1-10",
+  "summary": "brief overall assessment",
+  "suggestions": [
+    {
+      "category": "Security|Performance|Quality|Documentation|Testing|Other",
+      "severity": "High|Medium|Low",
+      "title": "Short title",
+      "description": "Detailed description",
+      "recommendation": "Specific action to take",
+      "fileName": "affected file name if applicable"
+    }
+  ]
+}
+
+Be constructive and specific in your recommendations.`;
+
+            // Use the generateContent method to interact with the agent
+            const response = await this.generateContent(compliancePrompt);
+            
+            if (response && response.content) {
+                console.log('📋 Raw compliance response:', response.content);
+                
+                try {
+                    // Try to parse as JSON
+                    const jsonMatch = response.content.match(/\{[\s\S]*\}/);
+                    if (jsonMatch) {
+                        const complianceData = JSON.parse(jsonMatch[0]);
+                        console.log('✅ Successfully parsed compliance review');
+                        return {
+                            success: true,
+                            review: complianceData,
+                            rawResponse: response.content
+                        };
+                    } else {
+                        throw new Error('No JSON found in response');
+                    }
+                } catch (parseError) {
+                    console.warn('⚠️ Failed to parse JSON response:', parseError.message);
+                    return {
+                        success: false,
+                        error: 'Failed to parse compliance review response',
+                        rawResponse: response.content
+                    };
+                }
+            } else {
+                throw new Error('Failed to get response from agent');
+            }
+            
+        } catch (error) {
+            console.error('❌ Compliance review failed:', error.message);
+            return {
+                success: false,
+                error: error.message
+            };
         }
     }
 }

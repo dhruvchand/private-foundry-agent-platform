@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<html lang="en<meta charset="UTF-8">
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Developer Portal - Pipeline Management</title>
     <link rel="stylesheet" href="styles.css">
@@ -22,6 +24,16 @@
                         <i class="fas fa-trash-alt"></i>
                     </button>
                 </div>
+                
+                <!-- Test Buttons -->
+                <div class="test-buttons" style="margin-top: 0.5rem; display: flex; gap: 0.25rem;">
+                    <button id="testAgentBtn" class="test-btn" title="Test Azure Agent Connection">
+                        <i class="fas fa-flask"></i> Test Agent
+                    </button>
+                    <button id="testComplianceBtn" class="test-btn" title="Test Compliance Review">
+                        <i class="fas fa-shield-alt"></i> Test Review
+                    </button>
+                </div>
             </div>
             
             <!-- AI Resources Section -->
@@ -34,8 +46,14 @@
                         </button>
                     </div>
                 </div>
-
                 
+                <!-- Model Selector -->
+                <div class="model-selector-section">
+                    <label for="modelSelector">Deployed Models:</label>
+                    <select id="modelSelector" class="model-dropdown">
+                        <option value="">Loading models...</option>
+                    </select>
+                </div>
 
             </div>
             
@@ -92,6 +110,10 @@
                             </div>
                             <div class="step-content" id="step1Content">
                                 <div class="prompt-form">
+                                    <div class="prompt-display" id="promptDisplay" style="display: none;">
+                                        <label>AI Prompt (from issue body):</label>
+                                        <div class="prompt-content" id="promptContent"></div>
+                                    </div>
                                     <input type="text" id="branchName" placeholder="Enter branch name (e.g., add-snake-game, fix-login-bug)" />
                                     <div class="form-row">
                                         <button id="executeStep1" class="execute-btn">
@@ -133,19 +155,55 @@
                             </div>
                         </div>
 
-                        <!-- Step 3: Action Selection -->
+                        <!-- Step 3: Compliance Review -->
                         <div class="pipeline-step" data-step="3">
                             <div class="step-header">
                                 <div class="step-number">3</div>
                                 <div class="step-info">
-                                    <h3>Next Action</h3>
-                                    <p>Choose how to proceed</p>
+                                    <h3>Compliance Review</h3>
+                                    <p>AI-powered code analysis and suggestions</p>
                                 </div>
                                 <div class="step-status" id="step3Status">
                                     <i class="fas fa-circle"></i>
                                 </div>
                             </div>
                             <div class="step-content" id="step3Content">
+                                <div class="compliance-results" id="complianceResults" style="display: none;">
+                                    <div class="compliance-score">
+                                        <h4>Overall Score: <span id="complianceScore">-/10</span></h4>
+                                        <p id="complianceSummary">No review available</p>
+                                    </div>
+                                    <div class="compliance-suggestions">
+                                        <details class="suggestions-collapsible">
+                                            <summary>
+                                                <strong>View Detailed Suggestions</strong>
+                                                <span class="suggestion-count" id="suggestionCount">0 suggestions</span>
+                                            </summary>
+                                            <div class="suggestions-content" id="suggestionsContent">
+                                                <!-- Suggestions will be populated here -->
+                                            </div>
+                                        </details>
+                                    </div>
+                                </div>
+                                <div class="compliance-error" id="complianceError" style="display: none;">
+                                    <p><i class="fas fa-exclamation-triangle"></i> Compliance review not available</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Step 4: Action Selection -->
+                        <div class="pipeline-step" data-step="4">
+                            <div class="step-header">
+                                <div class="step-number">4</div>
+                                <div class="step-info">
+                                    <h3>Next Action</h3>
+                                    <p>Choose how to proceed</p>
+                                </div>
+                                <div class="step-status" id="step4Status">
+                                    <i class="fas fa-circle"></i>
+                                </div>
+                            </div>
+                            <div class="step-content" id="step4Content">
                                 <div class="action-choices" id="actionChoices" style="display: none;">
                                     <div class="action-option" data-action="codespace">
                                         <div class="action-icon">

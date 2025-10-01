@@ -12,6 +12,7 @@ class TaskManager {
         this.renderTaskList();
         this.showWelcomeState();
         this.loadAIResources();
+        this.loadDeployedModels();
     }
 
     bindEvents() {
@@ -29,6 +30,21 @@ class TaskManager {
         // Refresh resources button
         document.getElementById('refreshResourcesBtn').addEventListener('click', () => {
             this.loadAIResources();
+        });
+
+        // Test agent button
+        document.getElementById('testAgentBtn').addEventListener('click', () => {
+            this.testAgent();
+        });
+
+        // Test compliance button
+        document.getElementById('testComplianceBtn').addEventListener('click', () => {
+            this.testCompliance();
+        });
+
+        // Model selector change
+        document.getElementById('modelSelector').addEventListener('change', (e) => {
+            this.handleModelSelection(e.target.value);
         });
 
         // Debug API button
@@ -219,12 +235,28 @@ class TaskManager {
                 // Update task with results
                 task.steps.generation.status = 'completed';
                 task.steps.generation.data = result;
-                task.steps.action.status = 'ready';
+                
+                // Add compliance step to task structure if not exists
+                if (!task.steps.compliance) {
+                    task.steps.compliance = { status: 'pending', data: null };
+                }
+                if (!task.steps.action) {
+                    task.steps.action = { status: 'pending', data: null };
+                }
 
                 this.updateTaskStep('step2Status', 'completed');
                 this.showGenerationResults(result);
+                
+                // Step 3: Show compliance review
+                this.showComplianceReview(result);
+                task.steps.compliance.status = result.complianceReview ? 'completed' : 'error';
+                task.steps.compliance.data = result.complianceReview;
+                this.updateTaskStep('step3Status', task.steps.compliance.status);
+                
+                // Step 4: Show action choices
                 this.showActionChoices(result);
-                this.updateTaskStep('step3Status', 'ready');
+                task.steps.action.status = 'ready';
+                this.updateTaskStep('step4Status', 'ready');
 
             } else {
                 throw new Error(result.error || 'Generation failed');
@@ -355,16 +387,35 @@ class TaskManager {
         // Update step statuses
         this.updateTaskStep('step1Status', task.steps.prompt.status);
         this.updateTaskStep('step2Status', task.steps.generation.status);
-        this.updateTaskStep('step3Status', task.steps.action.status);
+        this.updateTaskStep('step3Status', task.steps.compliance ? task.steps.compliance.status : 'pending');
+        this.updateTaskStep('step4Status', task.steps.action.status);
 
         // Restore form data if available
         if (task.steps.prompt.data) {
             document.getElementById('branchName').value = task.steps.prompt.data.branchName;
         }
 
+        // Show the prompt/issue body if available
+        const promptDisplay = document.getElementById('promptDisplay');
+        const promptContent = document.getElementById('promptContent');
+        if (task.prompt) {
+            promptContent.textContent = task.prompt;
+            promptDisplay.style.display = 'block';
+        } else {
+            promptDisplay.style.display = 'none';
+        }
+
         // Show results if available
         if (task.steps.generation.data) {
             this.showGenerationResults(task.steps.generation.data);
+            
+            // Show compliance review if available
+            if (task.steps.compliance && task.steps.compliance.data) {
+                this.showComplianceReview({ complianceReview: task.steps.compliance.data });
+            } else if (task.steps.generation.data.complianceReview) {
+                this.showComplianceReview(task.steps.generation.data);
+            }
+            
             this.showActionChoices(task.steps.generation.data);
         }
 
@@ -461,6 +512,57 @@ class TaskManager {
         }
     }
 
+    showComplianceReview(result) {
+        if (result.complianceReview) {
+            // Show compliance results
+            document.getElementById('complianceResults').style.display = 'block';
+            document.getElementById('complianceError').style.display = 'none';
+            
+            // Update score and summary
+            document.getElementById('complianceScore').textContent = `${result.complianceReview.overallScore}/10`;
+            document.getElementById('complianceSummary').textContent = result.complianceReview.summary;
+            
+            // Update suggestion count
+            const suggestionCount = result.complianceReview.suggestions ? result.complianceReview.suggestions.length : 0;
+            document.getElementById('suggestionCount').textContent = `${suggestionCount} suggestion${suggestionCount !== 1 ? 's' : ''}`;
+            
+            // Populate suggestions
+            const suggestionsContent = document.getElementById('suggestionsContent');
+            if (suggestionCount > 0) {
+                suggestionsContent.innerHTML = result.complianceReview.suggestions.map(suggestion => `
+                    <div class="suggestion-item">
+                        <div class="suggestion-header">
+                            <span class="suggestion-category ${suggestion.category.toLowerCase()}">${suggestion.category}</span>
+                            <span class="suggestion-severity ${suggestion.severity.toLowerCase()}">${suggestion.severity}</span>
+                        </div>
+                        <div class="suggestion-title">${suggestion.title}</div>
+                        <div class="suggestion-description">${suggestion.description}</div>
+                        <div class="suggestion-recommendation">${suggestion.recommendation}</div>
+                        ${suggestion.fileName ? `<div class="suggestion-filename">📁 ${suggestion.fileName}</div>` : ''}
+                    </div>
+                `).join('');
+            } else {
+                suggestionsContent.innerHTML = '<p style="text-align: center; color: #8c8c8c; padding: 1rem;">No specific suggestions at this time.</p>';
+            }
+            
+            // Color code the score
+            const scoreElement = document.getElementById('complianceScore');
+            const score = parseInt(result.complianceReview.overallScore);
+            if (score >= 8) {
+                scoreElement.style.color = '#10b981'; // Green
+            } else if (score >= 6) {
+                scoreElement.style.color = '#fbbf24'; // Yellow
+            } else {
+                scoreElement.style.color = '#ef4444'; // Red
+            }
+            
+        } else {
+            // Show compliance error
+            document.getElementById('complianceResults').style.display = 'none';
+            document.getElementById('complianceError').style.display = 'block';
+        }
+    }
+
     showWelcomeState() {
         document.getElementById('welcomeState').style.display = 'block';
         document.getElementById('pipelineView').style.display = 'none';
@@ -531,9 +633,187 @@ class TaskManager {
         return iconMap[status] || iconMap.pending;
     }
 
+    // Test Methods
+    async testAgent() {
+        const testBtn = document.getElementById('testAgentBtn');
+        testBtn.disabled = true;
+        testBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testing...';
+
+        try {
+            console.log('🧪 Testing Azure Agent connection...');
+            const response = await fetch('/api/test-agent', {
+                method: 'GET',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            const result = await response.json();
+
+            if (response.ok && result.success) {
+                this.showSuccess(`✅ Agent test successful!\n\nAgent: ${result.agent.agentInfo?.name || 'Connected'}\nMethod: ${result.agent.method}\nEndpoint: ${result.agent.endpoint || 'Detected'}`);
+            } else {
+                this.showError(`❌ Agent test failed: ${result.error}`);
+            }
+        } catch (error) {
+            this.showError(`❌ Agent test error: ${error.message}`);
+        } finally {
+            testBtn.disabled = false;
+            testBtn.innerHTML = '<i class="fas fa-flask"></i> Test Agent';
+        }
+    }
+
+    async testCompliance() {
+        const testBtn = document.getElementById('testComplianceBtn');
+        testBtn.disabled = true;
+        testBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testing...';
+
+        try {
+            console.log('🧪 Testing compliance review...');
+            const response = await fetch('/api/test-compliance', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    testCode: `
+===== FILE: test.py =====
+import os
+password = "hardcoded123"  # Security issue
+def calculate(a, b):
+    return a / b  # No error handling
+    
+def process_user_input(user_input):
+    # No input validation
+    exec(user_input)  # Security vulnerability
+===== END OF test.py =====
+
+===== FILE: app.js =====
+const express = require('express');
+const app = express();
+
+app.get('/', (req, res) => {
+    // No input validation
+    const name = req.query.name;
+    res.send('Hello ' + name);  // XSS vulnerability
+});
+
+app.listen(3000);  # No error handling
+===== END OF app.js =====
+                    `
+                })
+            });
+
+            const result = await response.json();
+
+            if (response.ok && result.success) {
+                // Show compliance results in a modal or alert
+                const review = result.review;
+                const suggestionsCount = review.suggestions ? review.suggestions.length : 0;
+                
+                let message = `✅ Compliance review test successful!\n\n`;
+                message += `Overall Score: ${review.overallScore}/10\n`;
+                message += `Summary: ${review.summary}\n`;
+                message += `Suggestions: ${suggestionsCount}\n\n`;
+                
+                if (suggestionsCount > 0) {
+                    message += `Top suggestions:\n`;
+                    review.suggestions.slice(0, 3).forEach((suggestion, index) => {
+                        message += `${index + 1}. [${suggestion.severity}] ${suggestion.title}\n`;
+                    });
+                }
+
+                this.showSuccess(message);
+                
+                // Also log detailed results to console
+                console.log('📋 Detailed compliance review:', review);
+            } else {
+                this.showError(`❌ Compliance test failed: ${result.error}`);
+                if (result.rawResponse) {
+                    console.log('📋 Raw response:', result.rawResponse);
+                }
+            }
+        } catch (error) {
+            this.showError(`❌ Compliance test error: ${error.message}`);
+        } finally {
+            testBtn.disabled = false;
+            testBtn.innerHTML = '<i class="fas fa-shield-alt"></i> Test Review';
+        }
+    }
+
+    showSuccess(message) {
+        alert(message); // Simple alert for now - you can enhance this with a modal later
+    }
+
     // AI Resources Management
     async loadAIResources() {
         await this.loadAgents();
+    }
+
+    async loadDeployedModels() {
+        const modelSelector = document.getElementById('modelSelector');
+        
+        try {
+            console.log('🔍 Loading deployed models...');
+            
+            const response = await fetch('/api/deployed-models');
+            const data = await response.json();
+
+            if (data.success) {
+                // Clear existing options
+                modelSelector.innerHTML = '';
+
+                if (data.models && data.models.length > 0) {
+                    // Add default option
+                    const defaultOption = document.createElement('option');
+                    defaultOption.value = '';
+                    defaultOption.textContent = 'Select a model...';
+                    modelSelector.appendChild(defaultOption);
+
+                    // Add model options
+                    data.models.forEach(model => {
+                        const option = document.createElement('option');
+                        option.value = model.name;
+                        option.textContent = model.name;
+                        modelSelector.appendChild(option);
+                    });
+
+                    console.log(`✅ Loaded ${data.models.length} deployed models`);
+                } else {
+                    const noModelsOption = document.createElement('option');
+                    noModelsOption.value = '';
+                    noModelsOption.textContent = 'No models deployed';
+                    modelSelector.appendChild(noModelsOption);
+                    console.log('ℹ️ No deployed models found');
+                }
+            } else {
+                throw new Error(data.error || 'Failed to load deployed models');
+            }
+
+        } catch (error) {
+            console.error('❌ Failed to load deployed models:', error);
+            modelSelector.innerHTML = '';
+            const errorOption = document.createElement('option');
+            errorOption.value = '';
+            errorOption.textContent = 'Error loading models';
+            modelSelector.appendChild(errorOption);
+            
+            this.showNotification('Failed to load deployed models', 'error');
+        }
+    }
+
+    handleModelSelection(modelName) {
+        if (modelName) {
+            console.log(`🎯 Selected model: ${modelName}`);
+            this.selectedModel = modelName;
+            this.showNotification(`Selected model: ${modelName}`, 'success');
+            
+            // You can add additional logic here to use the selected model
+            // For example, updating the agent service to use this specific model
+        } else {
+            this.selectedModel = null;
+            console.log('🔄 No model selected');
+        }
     }
 
 
